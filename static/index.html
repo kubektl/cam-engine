@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Stream Analysis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @theme inline {
+            --color-background: var(--background);
+            --color-foreground: var(--foreground);
+            --font-sans: var(--font-geist-sans), Arial, sans-serif;
+            --font-mono: var(--font-geist-mono), monospace;
+        }
+        :root {
+            --background: #000000;
+            --foreground: #ffffff;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --background: #000000;
+                --foreground: #ffffff;
+            }
+        }
+        body {
+            background: var(--background);
+            color: var(--foreground);
+        }
+        @keyframes typewriter {
+            from { width: 0; }
+            to { width: 100%; }
+        }
+        .typewriter {
+            overflow: hidden;
+            white-space: nowrap;
+            animation: typewriter 0.5s steps(40) forwards;
+        }
+        @keyframes slide-in {
+            from { transform: translateX(-100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .loading-spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--foreground);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        #message-container::-webkit-scrollbar {
+            width: 6px;
+        }
+        #message-container::-webkit-scrollbar-track {
+            background: var(--background);
+            border-radius: 3px;
+        }
+        #message-container::-webkit-scrollbar-thumb {
+            background: var(--foreground);
+            border-radius: 3px;
+        }
+        #message-container::-webkit-scrollbar-thumb:hover {
+            background: #cccccc;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-hidden">
+    <div id="app" class="flex-1 flex flex-col overflow-hidden">
+        <!-- Full-screen mode -->
+        <div id="full-screen" class="flex-1 flex flex-col relative items-center justify-center overflow-hidden">
+            <div class="flex items-center justify-center w-full h-full">
+                <video id="video-player" class="w-auto h-auto max-w-full max-h-full object-contain" controls autoplay muted loop playsinline>
+                    <source src="/static/fire.mp4" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+            </div>
+            <div class="absolute bottom-4 left-1/2 transform -translate-x-1/2 w-3/4 max-w-3xl p-4">
+                <div id="message-card" class="bg-gray-900 bg-opacity-80 rounded-lg shadow-xl p-6 h-[35%] min-h-[150px] max-h-[40%] hidden">
+                    <p id="message-text" class="text-lg"></p>
+                </div>
+                <div id="loading" class="loading-spinner mx-auto hidden"></div>
+            </div>
+            <button id="toggle-mode" class="absolute top-4 right-4 bg-black p-2 rounded-full hover:bg-opacity-70 focus:outline-none" aria-label="Toggle split mode">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
+            </button>
+        </div>
+        <!-- Split mode -->
+        <div id="split-screen" class="flex-1 flex flex-row hidden h-full">
+            <div class="w-1/2 flex items-center justify-center overflow-hidden">
+                <video id="video-player-split" class="w-auto h-auto max-w-full max-h-full object-contain" controls autoplay muted loop playsinline>
+                    <source src="/static/fire.mp4" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+            </div>
+            <div class="w-1/2 p-4 flex flex-col h-full overflow-hidden">
+                <div class="mb-4">
+                    <h2 class="text-xl font-semibold text-gray-300">Event Messages</h2>
+                    <p class="text-sm text-gray-500">Real-time video analysis updates</p>
+                </div>
+                <div id="message-container" class="w-[80%] h-[60vh] overflow-y-auto space-y-4">
+                    <div id="message-list" class="space-y-4"></div>
+                </div>
+                <div id="loading-split" class="loading-spinner mx-auto mt-4 hidden"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const wsUrl = `wss://${location.host}/api/v1/fire.mp4`;
+        const ws = new WebSocket(wsUrl);
+        let currentMessage = '';
+        let isStreaming = false;
+        let messageArray = [];
+
+        const fullScreen = document.getElementById('full-screen');
+        const splitScreen = document.getElementById('split-screen');
+        const messageCard = document.getElementById('message-card');
+        const messageText = document.getElementById('message-text');
+        const messageList = document.getElementById('message-list');
+        const messageContainer = document.getElementById('message-container');
+        const loading = document.getElementById('loading');
+        const loadingSplit = document.getElementById('loading-split');
+        const videoPlayer = document.getElementById('video-player');
+        const videoPlayerSplit = document.getElementById('video-player-split');
+        const toggleButton = document.getElementById('toggle-mode');
+
+        let isFullScreen = true;
+
+        if (videoPlayer) videoPlayer.currentTime = 0;
+        if (videoPlayerSplit) videoPlayerSplit.currentTime = 0;
+
+        toggleButton.addEventListener('click', () => {
+            isFullScreen = !isFullScreen;
+            fullScreen.classList.toggle('hidden', !isFullScreen);
+            splitScreen.classList.toggle('hidden', isFullScreen);
+            if (!isFullScreen) {
+                renderMessageList();
+            }
+        });
+
+        ws.onopen = () => {
+            console.log('WebSocket connected');
+            loading.classList.remove('hidden');
+            loadingSplit.classList.remove('hidden');
+        };
+
+        ws.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                console.log('Received:', data);
+
+                if (data.type === 'status' && data.message.includes('Starting')) {
+                    loading.classList.remove('hidden');
+                    loadingSplit.classList.remove('hidden');
+                } else if (data.type === 'status' && data.message.includes('Finished')) {
+                    loading.classList.add('hidden');
+                    loadingSplit.classList.add('hidden');
+                } else if (data.type === 'error') {
+                    const errorMsg = `Error: ${data.error}`;
+                    messageText.textContent = errorMsg;
+                    messageCard.classList.remove('hidden');
+                    addToMessageArray({ content: errorMsg, type: 'error', timestamp: data.timestamp || 0, index: null });
+                    renderMessageList();
+                } else if (data.type === 'image' || data.type === 'interval' || data.type === 'narrator') {
+                    if (data.status === 'sending') {
+                        currentMessage = '';
+                        messageText.textContent = '';
+                        messageCard.classList.add('hidden');
+                        loading.classList.remove('hidden');
+                        loadingSplit.classList.remove('hidden');
+                        isStreaming = true;
+                    } else if (data.content) {
+                        if (!isStreaming) {
+                            currentMessage = '';
+                            messageText.textContent = '';
+                            messageCard.classList.add('animate-slide-in');
+                        }
+                        currentMessage += data.content;
+                        messageText.textContent = currentMessage;
+                        messageText.classList.add('typewriter');
+                        messageCard.classList.remove('hidden');
+                        addToMessageArray({ content: data.content, type: data.type, timestamp: data.timestamp || 0, index: data.index });
+                        renderMessageList();
+                        setTimeout(() => {
+                            messageText.classList.remove('typewriter');
+                            messageCard.classList.remove('animate-slide-in');
+                        }, 500);
+                        isStreaming = false;
+                        loading.classList.add('hidden');
+                        loadingSplit.classList.add('hidden');
+                    }
+                }
+            } catch (e) {
+                console.error('Error parsing message:', e);
+                const errorMsg = `Error: ${e.message}`;
+                messageText.textContent = errorMsg;
+                messageCard.classList.remove('hidden');
+                addToMessageArray({ content: errorMsg, type: 'error', timestamp: 0, index: null });
+                renderMessageList();
+            }
+        };
+
+        ws.onclose = () => {
+            console.log('WebSocket closed');
+            const closeMsg = 'Connection closed';
+            messageText.textContent = closeMsg;
+            messageCard.classList.remove('hidden');
+            addToMessageArray({ content: closeMsg, type: 'error', timestamp: 0, index: null });
+            renderMessageList();
+            loading.classList.add('hidden');
+            loadingSplit.classList.add('hidden');
+        };
+
+        ws.onerror = (error) => {
+            console.error('WebSocket error:', error);
+            const errorMsg = `Error: ${error}`;
+            messageText.textContent = errorMsg;
+            messageCard.classList.remove('hidden');
+            addToMessageArray({ content: errorMsg, type: 'error', timestamp: 0, index: null });
+            renderMessageList();
+            loading.classList.add('hidden');
+            loadingSplit.classList.add('hidden');
+        };
+
+        function addToMessageArray(msg) {
+            if (msg.type === 'narrator') {
+                const narratorMsg = messageArray.find(m => m.type === 'narrator');
+                if (narratorMsg) {
+                    narratorMsg.content += ' ' + msg.content;
+                    narratorMsg.timestamp = msg.timestamp || 0;
+                } else {
+                    messageArray.push({ content: msg.content, type: 'narrator', timestamp: msg.timestamp || 0, index: null });
+                }
+            } else if (msg.type === 'interval' && msg.index != null) {
+                const existingMsg = messageArray.find(m => m.index === msg.index && m.type === 'interval');
+                if (existingMsg) {
+                    existingMsg.content += msg.content;
+                    existingMsg.timestamp = msg.timestamp || 0;
+                } else {
+                    messageArray.push({ content: msg.content, type: msg.type, timestamp: msg.timestamp || 0, index: msg.index });
+                }
+            } else {
+                messageArray.push(msg);
+            }
+        }
+
+        function renderMessageList() {
+            if (!isFullScreen) {
+                messageList.innerHTML = '';
+                messageArray.forEach((msg, i) => {
+                    const card = document.createElement('div');
+                    card.className = `message-card bg-gray-900 bg-opacity-80 rounded-lg shadow-xl p-4 min-h-[40px] animate-slide-in cursor-pointer ${msg.type === 'error' ? 'border-l-4 border-red-500' : ''}`;
+                    const indexDisplay = msg.index != null ? `Index ${msg.index} ` : '';
+                    card.innerHTML = `
+                        <p class="text-sm text-gray-300 mb-2">[${(msg.timestamp || 0).toFixed(2)}s] ${indexDisplay}${msg.type.toUpperCase()}</p>
+                        <p class="text-base">${msg.content}</p>
+                    `;
+                    card.onclick = () => {
+                        const video = document.getElementById('video-player-split');
+                        if (video && msg.timestamp != null) {
+                            video.currentTime = msg.timestamp;
+                            if (video.paused || video.ended) {
+                                video.play().catch(e => console.error('Error playing video:', e));
+                            }
+                        }
+                    };
+                    messageList.appendChild(card);
+                    setTimeout(() => card.classList.remove('animate-slide-in'), 300);
+                });
+                messageList.scrollTop = messageList.scrollHeight;
+            }
+        }
+    </script>
+</body>
+</html>

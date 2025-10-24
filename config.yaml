@@ -1,0 +1,31 @@
+api:
+  base_url: "https://api.sambanova.ai/v1"
+  api_key: "62d3a15d-b0e4-4de2-9f69-6ea7206c00da"
+  model: "Llama-4-Maverick-17B-128E-Instruct"
+  temperature: 0.8
+  top_p: 0.5
+input:
+  video_path: "fire.mp4"
+  image_paths: []
+processing:
+  interval: 3.5
+  frames_per_interval: 4
+  include_past_messages: false
+  max_frames_per_request: 7
+  enable_until_here_happens: false
+pixai_base_url: "https://swifb-2a09-bac5-41de-505--80-df.a.free.pinggy.link"
+camera: false
+show_window: false
+
+camera_config:
+  username: admin
+  password: password
+  ip: 192.168.0.10
+  port: 554
+  path: Streaming/Channels/101
+  rtsp_url: "rtsp://${camera_config.username}:${camera_config.password}@${camera_config.ip}:${camera_config.port}/${camera_config.path}"
+video_path: "assets/video.mp4"
+process_fps: 2
+master_server:
+  base_url: "http://localhost:8000"
+  stream_path: /stream
