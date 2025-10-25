@@ -63,6 +63,7 @@ class Config:
             
             # Camera configuration
             camera_config = config_data.get('camera_config', {})
+            print('camera_config:', camera_config)
             camera_config = {
                 'username': os.getenv('CAMERA_USERNAME', camera_config.get('username', 'admin')),
                 'password': os.getenv('CAMERA_PASSWORD', camera_config.get('password', 'password')),
@@ -418,7 +419,6 @@ async def get_ui():
 async def video_streaming_endpoint(websocket: WebSocket, video_id: str):
     await websocket.accept()
     try:
-        
         config = Config.from_yaml("config.yaml")
         # Try video_id as file in root or videos/ directory, unless camera is True
         video_path = None
@@ -460,7 +460,7 @@ async def video_streaming_endpoint(websocket: WebSocket, video_id: str):
         print("Client disconnected")
     except Exception as e:
         await websocket.send_json({"type": "error", "error": str(e)})
-        print(f"An error occurred: {e}")
+        print(f"An error occurredXX: {e}")
     finally:
         await websocket.close()
 

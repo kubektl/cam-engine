@@ -1,6 +1,7 @@
 api:
   base_url: "https://api.sambanova.ai/v1"
-  api_key: "62d3a15d-b0e4-4de2-9f69-6ea7206c00da"
+  api_key: "d5ee47be-876a-49fb-ab12-0d9d97c8890b" 
+# csk-ey6vn8twkm4c525vvcry9vvcemv88j6thvc96fh5x2h3cy99
   model: "Llama-4-Maverick-17B-128E-Instruct"
   temperature: 0.8
   top_p: 0.5
@@ -11,21 +12,21 @@ processing:
   interval: 3.5
   frames_per_interval: 4
   include_past_messages: false
-  max_frames_per_request: 7
+  max_frames_per_request: 4
   enable_until_here_happens: false
-pixai_base_url: "https://swifb-2a09-bac5-41de-505--80-df.a.free.pinggy.link"
-camera: false
+pixai_base_url: "https://kdruo-104-28-214-161.a.free.pinggy.link"
+camera: true
 show_window: false
-
 camera_config:
   username: admin
   password: password
   ip: 192.168.0.10
   port: 554
   path: Streaming/Channels/101
-  rtsp_url: "rtsp://${camera_config.username}:${camera_config.password}@${camera_config.ip}:${camera_config.port}/${camera_config.path}"
+  rtsp_url: "rtsp://nurgl-104-28-214-161.a.free.pinggy.link:44801/mystream"
 video_path: "assets/video.mp4"
 process_fps: 2
 master_server:
-  base_url: "http://localhost:8000"
+  base_url: "https://lmppk-104-28-214-168.a.free.pinggy.link"
   stream_path: /stream
+
