@@ -14,7 +14,7 @@ processing:
   include_past_messages: false
   max_frames_per_request: 4
   enable_until_here_happens: false
-pixai_base_url: "https://kdruo-104-28-214-161.a.free.pinggy.link"
+pixai_base_url: "https://mnvjv-2a09-bac5-41df-270f--3e4-28.a.free.pinggy.link"
 camera: true
 show_window: false
 camera_config:
@@ -23,7 +23,7 @@ camera_config:
   ip: 192.168.0.10
   port: 554
   path: Streaming/Channels/101
-  rtsp_url: "rtsp://nurgl-104-28-214-161.a.free.pinggy.link:44801/mystream"
+  rtsp_url: "rtsp://gzcpl-104-28-214-161.a.free.pinggy.link:32975/mystream"
 video_path: "assets/video.mp4"
 process_fps: 2
 master_server:

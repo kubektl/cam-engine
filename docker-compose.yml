@@ -1,0 +1,38 @@
+version: '3.8'
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - CAMERA=${CAMERA:-true}
+      - CAMERA_USERNAME=${CAMERA_USERNAME:-admin}
+      - CAMERA_PASSWORD=${CAMERA_PASSWORD:-password}
+      - CAMERA_IP=${CAMERA_IP:-192.168.0.10}
+      - CAMERA_PORT=${CAMERA_PORT:-554}
+      - CAMERA_PATH=${CAMERA_PATH:-Streaming/Channels/101}
+      - RTSP_URL=${RTSP_URL:-rtsp://${CAMERA_USERNAME}:${CAMERA_PASSWORD}@${CAMERA_IP}:${CAMERA_PORT}/${CAMERA_PATH}}
+      - API_BASE_URL=${API_BASE_URL:-https://api.sambanova.ai/v1}
+      - API_KEY=${API_KEY:-62d3a15d-b0e4-4de2-9f69-6ea7206c00da}
+      - MODEL=${MODEL:-Llama-4-Maverick-17B-128E-Instruct}
+      - VIDEO_PATH=${VIDEO_PATH:-/app/assets/video.mp4}
+      - SHOW_WINDOW=${SHOW_WINDOW:-false}
+      - PROCESS_FPS=${PROCESS_FPS:-2}
+      - TEMPERATURE=${TEMPERATURE:-0.8}
+      - TOP_P=${TOP_P:-0.5}
+      - INTERVAL=${INTERVAL:-3.5}
+      - FRAMES_PER_INTERVAL=${FRAMES_PER_INTERVAL:-4}
+      - MAX_FRAMES_PER_REQUEST=${MAX_FRAMES_PER_REQUEST:-7}
+      - INCLUDE_PAST_MESSAGES=${INCLUDE_PAST_MESSAGES:-false}
+      - ENABLE_UNTIL_HERE_HAPPENS=${ENABLE_UNTIL_HERE_HAPPENS:-false}
+      - PIXAI_BASE_URL=${PIXAI_BASE_URL:-https://swifb-2a09-bac5-41de-505--80-df.a.free.pinggy.link}
+    volumes:
+      - ./:/app
+      - ./.env:/app/.env
+    networks:
+      - cam-network
+networks:
+  cam-network:
+    driver: bridge

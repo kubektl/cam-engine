@@ -1,6 +1,5 @@
 from dotenv import load_dotenv
 load_dotenv()
-
 import cv2
 import base64
 import asyncio
@@ -214,25 +213,170 @@ class ChatAPIClient(ABC):
 # Concrete OpenAI-compatible chat client
 class OpenAIChatClient(ChatAPIClient):
     def __init__(self, config: Config):
-        try:
-            # Initialize AsyncOpenAI without proxies to avoid httpx compatibility issues
-            self.client = AsyncOpenAI(
-                api_key=config.api_key,
-                base_url=config.api_base_url
-            )
-            self.model = config.model
-            self.temperature = config.temperature
-            self.top_p = config.top_p
-            self.max_frames_per_request = config.max_frames_per_request
-        except Exception as e:
-            print(f"Failed to initialize AsyncOpenAI client: {e}")
-            raise
+        self.client = AsyncOpenAI(api_key=config.api_key, base_url=config.api_base_url)
+        self.model = config.model
+        self.temperature = config.temperature
+        self.top_p = config.top_p
+        self.max_frames_per_request = config.max_frames_per_request
 
     async def send_streaming_request(self, messages: List[Dict[str, Any]], index: int, timestamp: float, source_type: str, websocket: WebSocket) -> Optional[str]:
         try:
             openai_messages = []
             for msg in messages:
-                content = [{"type": "text textevent_type": "car_crash", "details": "Person detected", "confidence": 0.95, "timestamp": 12.34}]"
+                print("len(msg['images'])", len(msg['images']))
+                content = [{"type": "text", "text": msg["content"]}]
+                if "images" in msg and msg["images"]:
+                    images = msg["images"][:self.max_frames_per_request]
+                    content.extend([{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img}"}} for img in images])
+                openai_messages.append({"role": msg["role"], "content": content})
+
+            await websocket.send_json({
+                "type": source_type.lower(),
+                "index": index,
+                "timestamp": timestamp,
+                "status": "sending"
+            })
+            print(f"\n[{source_type} {index} @ {timestamp:.2f}s] Sending request...")
+            response_content = ""
+            stream = await self.client.chat.completions.create(
+                model=self.model,
+                messages=openai_messages,
+                temperature=self.temperature,
+                top_p=self.top_p,
+                stream=True
+            )
+            async for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    content = chunk.choices[0].delta.content
+                    await websocket.send_json({
+                        "type": source_type.lower(),
+                        "index": index,
+                        "timestamp": timestamp,
+                        "content": content
+                    })
+                    print(content, end='', flush=True)
+                    response_content += content
+            return response_content
+        except Exception as e:
+            await websocket.send_json({
+                "type": "error",
+                "index": index,
+                "timestamp": timestamp,
+                "error": str(e.body if hasattr(e, 'body') else e)
+            })
+            print(f"\n[{source_type} {index} @ {timestamp:.2f}s] Request failed: {e.body if hasattr(e, 'body') else e}")
+            return None
+
+    async def send_narrator_request(self, messages: List[Dict[str, Any]], websocket: WebSocket) -> Optional[str]:
+        try:
+            openai_messages = []
+            for msg in messages:
+                content = [{"type": "text", "text": msg["content"]}]
+                if "images" in msg and msg["images"]:
+                    images = msg["images"][:self.max_frames_per_request]
+                    content.extend([{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img}"}} for img in images])
+                openai_messages.append({"role": msg["role"], "content": content})
+            openai_messages.append({
+                "role": "user",
+                "content": [{"type": "text", "text": "You are a narrator. Based on the sequence of frame and image descriptions provided, explain the events that happen as a cohesive story."}]
+            })
+
+            await websocket.send_json({
+                "type": "narrator",
+                "status": "sending"
+            })
+            print("\n[Narrator] Sending request for summary...")
+            response_content = ""
+            stream = await self.client.chat.completions.create(
+                model=self.model,
+                messages=openai_messages,
+                temperature=self.temperature,
+                top_p=self.top_p,
+                stream=True
+            )
+            async for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    content = chunk.choices[0].delta.content
+                    await websocket.send_json({
+                        "type": "narrator",
+                        "content": content
+                    })
+                    print(content, end='', flush=True)
+                    response_content += content
+            return response_content
+        except Exception as e:
+            await websocket.send_json({
+                "type": "error",
+                "error": str(e)
+            })
+            print(f"\n[Narrator] Request failed: {e}")
+            return None
+
+# Main processor class
+class VideoImageProcessor:
+    def __init__(self, image_processor: ImageProcessor, video_extractor: VideoFrameExtractor, api_client: ChatAPIClient, config: Config):
+        self.image_processor = image_processor
+        self.video_extractor = video_extractor
+        self.api_client = api_client
+        self.config = config
+        self.frames_per_interval = config.frames_per_interval
+        self.interval = config.interval
+        self.messages: List[Dict[str, Any]] = []
+        self.latest_ai_response = None
+        self.pixai_sender = PixaiEventSender(getattr(config, 'pixai_base_url', None))
+
+    async def process_image(self, image_path: str, index: int, websocket: WebSocket):
+        base64_image = await self.image_processor.from_file(image_path)
+        if base64_image:
+            messages = self.messages if self.config.include_past_messages else []
+            if not self.config.include_past_messages and self.config.enable_until_here_happens and self.latest_ai_response:
+                messages.append({"role": "assistant", "content": self.latest_ai_response})
+            messages.append({
+                "role": "user",
+                "content": f"What is happening in this image? (Image index: {index})",
+                "images": [base64_image]
+            })
+            response_content = await self.api_client.send_streaming_request(messages, index, 0.00, "Image", websocket)
+            if response_content:
+                self.messages.append({"role": "assistant", "content": response_content})
+                self.latest_ai_response = response_content
+                events = self.pixai_sender.parse_events(response_content)
+                if events:
+                    self.pixai_sender.send_events(events)
+
+    async def process_video(self, websocket: WebSocket):
+        source = self.config.rtsp_url if self.config.camera else self.config.video_path
+        if not source:
+            await websocket.send_json({
+                "type": "error",
+                "error": "No valid video source (video_path or rtsp_url) provided"
+            })
+            return
+        interval_index = 0
+        while True:
+            try:
+                frames = await self.video_extractor.extract_frames(
+                    source, self.config.interval, self.frames_per_interval, interval_index,
+                    self.config.process_fps, self.config.camera
+                )
+                if not frames:
+                    break
+                base64_tasks = [self.image_processor.to_base64(frame) for frame in frames]
+                base64_frames = await asyncio.gather(*base64_tasks)
+                base64_frames = [f for f in base64_frames if f]
+                if base64_frames:
+                    timestamp = interval_index * self.config.interval
+                    messages = self.messages if self.config.include_past_messages else []
+                    if not self.config.include_past_messages and self.config.enable_until_here_happens and self.latest_ai_response:
+                        messages.append({"role": "assistant", "content": self.latest_ai_response})
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            f"Explain what is happening in these images. They are sequential frames from our camera "
+                            f"(Interval index: {interval_index}, time: {timestamp:.2f}s). "
+                            f"but only Return your response in JSON Array format(without ```json you usually used for response of ui chatbot) with these properties: "
+                            f"[{{'event_type', 'details', 'confidence', 'timestamp'}}]. "
+                            f"Example: [{{\"event_type\": \"car_crash\", \"details\": \"Person detected\", \"confidence\": 0.95, \"timestamp\": 12.34}}]"
                             f"please details content and event_type in persian language"
                         ),
                         "images": base64_frames
